@@ -92,7 +92,8 @@ class TaskStore:
         result = []
         for row in rows:
             item = dict(row)
-            item["snapshot"] = json.loads(item.pop("snapshot_json"))
+            item.pop("snapshot_json")
+            item["snapshot"] = {}
             result.append(item)
         return result
 
@@ -130,7 +131,7 @@ class TaskStore:
                     task_id,
                     event_type,
                     stage,
-                    self.redact(message),
+                    self.redact(message)[:4000],
                     self.redact(json.dumps(payload or {}, ensure_ascii=False)),
                     now(),
                 ),

@@ -13,9 +13,15 @@ from langgraph.types import Command
 from pydantic import ValidationError
 from sse_starlette.sse import EventSourceResponse
 
-from app.agent.models import AnalyzedPRD, ArchitectureApproval, ScopeSelection
+from app.agent.models import (
+    AnalyzedPRD,
+    ArchitectureApproval,
+    ModuleSpec,
+    ScopeSelection,
+    StubEntitySpec,
+)
 from app.agent.parser import SUPPORTED_SUFFIXES
-from app.agent.scope import apply_scope
+from app.agent.scope import apply_scope, validate_architecture_scope
 from app.agent.state import PipelineState
 from app.core.config import safe_project_file, task_workspace
 
@@ -48,9 +54,10 @@ async def run_pipeline(request: Request, task_id: str, initial: PipelineState | 
             if task:
                 await service.store.update(task_id, task["status"], dict(snapshot.values))
         elif result.get("deliverable_zip_path"):
-            await service.store.update(task_id, "completed", result)
+            status = "completed" if result.get("verification_passed") else "failed"
+            await service.store.update(task_id, status, result)
     except Exception as exc:
-        logger.exception("Pipeline failed for task %s", task_id)
+        logger.error("Pipeline failed for task %s: %s", task_id, type(exc).__name__)
         task = await service.store.get(task_id)
         await service.store.update(task_id, "failed", task["snapshot"] if task else {})
         await service.store.event(task_id, "failed", "pipeline", str(exc))
@@ -175,6 +182,14 @@ async def approve_architecture(
     task = await require_task(request, task_id)
     if task["status"] != "waiting_architecture_approval":
         raise HTTPException(status_code=409, detail="Task is not waiting for architecture approval")
+    try:
+        validate_architecture_scope(
+            approval.architecture_ir,
+            [ModuleSpec.model_validate(item) for item in task["snapshot"]["approved_modules"]],
+            [StubEntitySpec.model_validate(item) for item in task["snapshot"]["stub_entities"]],
+        )
+    except (ValueError, KeyError, ValidationError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not await runtime(request).store.transition(
         task_id, "waiting_architecture_approval", "resuming"
     ):

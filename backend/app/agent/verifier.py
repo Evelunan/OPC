@@ -1,6 +1,7 @@
 """Build and smoke verification of a generated application."""
 
 import asyncio
+import json
 import os
 import socket
 from pathlib import Path
@@ -20,6 +21,41 @@ def free_port() -> int:
 
 async def verify_project(workspace: Path, ir: ArchitectureIR) -> VerificationSummary:
     steps: list[VerificationStep] = []
+    required = (workspace / "README.md", workspace / "start.ps1")
+    missing = [path.name for path in required if not path.is_file()]
+    if missing:
+        return VerificationSummary(
+            passed=False,
+            steps=[
+                VerificationStep(
+                    name="project files",
+                    passed=False,
+                    detail=f"Missing required files: {', '.join(missing)}",
+                )
+            ],
+        )
+    selected_ids = {feature.id for module in ir.modules for feature in module.features}
+    if selected_ids:
+        mapping_file = workspace / ".agent_spec" / "IMPLEMENTATION_MAP.json"
+        try:
+            mapping = json.loads(mapping_file.read_text(encoding="utf-8"))
+            if not isinstance(mapping, dict):
+                raise ValueError("Implementation map must be an object")
+            for feature_id in selected_ids:
+                paths = mapping.get(feature_id)
+                if not isinstance(paths, list) or not paths:
+                    raise ValueError(f"No source files mapped for {feature_id}")
+                for path in paths:
+                    if (
+                        not isinstance(path, str)
+                        or not safe_project_file(workspace, path).is_file()
+                    ):
+                        raise ValueError(f"Missing source file for {feature_id}")
+        except (OSError, ValueError, TypeError) as exc:
+            return VerificationSummary(
+                passed=False,
+                steps=[VerificationStep(name="implementation map", passed=False, detail=str(exc))],
+            )
     for spec in ir.build_commands:
         try:
             exit_code, output = await run_command(

@@ -17,7 +17,7 @@ class LLMGateway:
         return AsyncOpenAI(
             base_url=self.settings.base_url,
             api_key=self.settings.api_key,
-            timeout=60,
+            timeout=180,
             max_retries=1,
         )
 

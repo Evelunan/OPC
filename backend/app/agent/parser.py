@@ -16,15 +16,17 @@ def _parse_document(path: Path) -> str:
     if path.suffix.lower() != ".docx":
         return converted
     document = Document(path)
-    table_parts = [
-        " | ".join(cell.text.strip() for cell in row.cells)
-        for table in document.tables
-        for row in table.rows
-    ]
-    table_text = "\n".join(table_parts)
-    if table_text and len(converted.strip()) < len(table_text.strip()):
-        return f"{converted}\n\n## Extracted tables\n{table_text}"
-    return converted
+    parts = [paragraph.text.strip() for paragraph in document.paragraphs if paragraph.text.strip()]
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                parts.extend(
+                    paragraph.text.strip()
+                    for paragraph in cell.paragraphs
+                    if paragraph.text.strip()
+                )
+    structured = "\n".join(parts)
+    return structured if len(structured) >= len(converted.strip()) * 0.8 else converted
 
 
 async def parse_prd(path: Path) -> str:

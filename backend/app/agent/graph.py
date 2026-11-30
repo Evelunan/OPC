@@ -16,6 +16,7 @@ from app.agent.models import (
     AnalyzedPRD,
     ArchitectureApproval,
     ArchitectureIR,
+    EntitySpec,
     ModuleSpec,
     ScopeSelection,
     VerificationSummary,
@@ -113,6 +114,14 @@ class Pipeline:
             json.dumps(state["stub_entities"], ensure_ascii=False),
             state.get("user_notes", ""),
         )
+        ir.modules = [ModuleSpec.model_validate(item) for item in state["approved_modules"]]
+        ir.roles = AnalyzedPRD.model_validate(state["analyzed"]).roles
+        known_entities = {entity.name.casefold() for entity in ir.entities}
+        for stub in state["stub_entities"]:
+            if stub["name"].casefold() not in known_entities:
+                ir.entities.append(
+                    EntitySpec(name=stub["name"], fields=stub["fields"], is_stub=True)
+                )
         return {"env_capabilities": environment, "architecture_ir": ir.model_dump()}
 
     async def gate_b(self, state: PipelineState) -> dict[str, Any]:
@@ -158,6 +167,8 @@ class Pipeline:
         exit_code, output = await self.adapter.run_task(
             workspace, spec, state["selected_model"], on_log
         )
+        if "read-only sandbox" in output or "workspace runtime is unavailable" in output:
+            raise PermissionError("Coding agent workspace write access is unavailable")
         if exit_code:
             return {
                 "last_error_log": output,
@@ -202,11 +213,16 @@ class Pipeline:
             ArchitectureIR.model_validate(state["architecture_ir"]),
             VerificationSummary.model_validate(state["verification_summary"]),
         )
+        status = "completed" if state["verification_passed"] else "failed"
         await self.store.update(
-            state["task_id"], "completed", {**state, "deliverable_zip_path": str(archive)}
+            state["task_id"], status, {**state, "deliverable_zip_path": str(archive)}
         )
         await self.event(
-            state, "completed", "package_deliverables", "Task completed", {"download": str(archive)}
+            state,
+            status,
+            "package_deliverables",
+            "Task completed" if status == "completed" else "Verification failed",
+            {"download": str(archive)},
         )
         return {"deliverable_zip_path": str(archive)}
 

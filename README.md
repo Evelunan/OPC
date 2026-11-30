@@ -13,6 +13,7 @@ V1 工作台包含 PRD 上传、动态模型选择、需求范围与架构两次
 3. 在 `backend/` 执行 `uv sync --python 3.12`；在 `frontend/` 执行 `npm install`；在 `backend/cli/` 执行 `npm install` 安装项目内的 Codex CLI。
 4. 在项目根目录运行 `./start_platform.ps1`，打开 `http://127.0.0.1:5173`。
 
+
 后端接口文档位于 `http://127.0.0.1:8000/docs`。生成工程放在 `generated_projects/<task_id>/`，每次任务完成后可从工作台下载源码包。
 
 ## 项目资料

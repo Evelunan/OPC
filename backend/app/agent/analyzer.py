@@ -27,12 +27,21 @@ async def _extract_chunk(gateway: LLMGateway, model: str, text: str) -> Analyzed
 
 
 async def analyze_prd(gateway: LLMGateway, model: str, text: str) -> AnalyzedPRD:
-    chunks = [text[i : i + 18000] for i in range(0, len(text), 18000)]
+    chunks: list[str] = []
+    current: list[str] = []
+    size = 0
+    for line in text.splitlines():
+        if size + len(line) > 2200 and current:
+            chunks.append("\n".join(current))
+            current = []
+            size = 0
+        current.append(line)
+        size += len(line) + 1
+    if current:
+        chunks.append("\n".join(current))
     parts = []
     for chunk in chunks:
         parts.append(await _extract_chunk(gateway, model, chunk))
-    if len(parts) == 1:
-        return parts[0]
     roles = list(dict.fromkeys(role for part in parts for role in part.roles))
     modules: list[ModuleSpec] = []
     by_name: dict[str, ModuleSpec] = {}
@@ -51,17 +60,13 @@ async def analyze_prd(gateway: LLMGateway, model: str, text: str) -> AnalyzedPRD
             else:
                 by_name[key] = module
                 modules.append(module)
-    seen_ids: set[str] = set()
     for module_index, module in enumerate(modules, 1):
-        if module.id in seen_ids:
-            module.id = f"module-{module_index}"
-        seen_ids.add(module.id)
-    seen_ids.clear()
+        module.id = f"module-{module_index}"
+    feature_index = 0
     for module in modules:
-        for feature_index, feature in enumerate(module.features, 1):
-            if feature.id in seen_ids:
-                feature.id = f"{module.id}-feature-{feature_index}"
-            seen_ids.add(feature.id)
+        for feature in module.features:
+            feature_index += 1
+            feature.id = f"feature-{feature_index}"
     return AnalyzedPRD(
         title=parts[0].title,
         summary=" ".join(part.summary for part in parts),

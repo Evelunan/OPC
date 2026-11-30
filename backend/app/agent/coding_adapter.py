@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from app.agent.process import run_command
-from app.core.config import Settings
+from app.core.config import ROOT_DIR, Settings
 
 
 class CodexCliAdapter:
@@ -22,10 +22,30 @@ class CodexCliAdapter:
         env = os.environ.copy()
         env["OPENAI_API_KEY"] = self.settings.api_key
         env["OPENAI_BASE_URL"] = self.settings.base_url
+        bundled = (
+            ROOT_DIR
+            / "backend"
+            / "cli"
+            / "node_modules"
+            / ".bin"
+            / ("codex.cmd" if os.name == "nt" else "codex")
+        )
+        executable = str(bundled) if bundled.exists() else "codex"
         return await run_command(
             [
-                "codex",
+                executable,
                 "exec",
+                "--ignore-user-config",
+                "-c",
+                "model_provider=proxy",
+                "-c",
+                "model_providers.proxy.name=Proxy",
+                "-c",
+                f"model_providers.proxy.base_url={self.settings.base_url}",
+                "-c",
+                "model_providers.proxy.env_key=OPENAI_API_KEY",
+                "-c",
+                "model_providers.proxy.wire_api=responses",
                 "--skip-git-repo-check",
                 "--sandbox",
                 "workspace-write",

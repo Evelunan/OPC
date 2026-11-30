@@ -15,6 +15,15 @@ if (-not (Test-Path (Join-Path $root '.env'))) { throw '请先从 .env.example �
 Write-Host "启动后端: http://127.0.0.1:$BackendPort"
 $backendProcess = Start-Process -FilePath 'uv' -ArgumentList @('run', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', "$BackendPort") -WorkingDirectory $backend -WindowStyle Hidden -PassThru
 try {
+    $ready = $false
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        if ($backendProcess.HasExited) { throw '后端进程已退出，请在 backend/ 下运行 uv run uvicorn app.main:app 查看错误' }
+        try {
+            $response = Invoke-WebRequest -Uri "http://127.0.0.1:$BackendPort/api/health" -TimeoutSec 2
+            if ($response.StatusCode -eq 200) { $ready = $true; break }
+        } catch { Start-Sleep -Milliseconds 500 }
+    }
+    if (-not $ready) { throw '后端健康检查超时' }
     if (-not (Test-Path (Join-Path $frontend 'node_modules'))) {
         Push-Location $frontend
         try { npm install } finally { Pop-Location }

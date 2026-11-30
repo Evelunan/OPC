@@ -1,12 +1,22 @@
 """Produce auditable task artifacts and a source archive."""
 
 import asyncio
+import json
 import zipfile
 from pathlib import Path
 
 from app.agent.models import AnalyzedPRD, ArchitectureIR, ModuleSpec, VerificationSummary
 
-EXCLUDED = {"node_modules", ".venv", ".git", "__pycache__", "dist"}
+EXCLUDED = {
+    "node_modules",
+    ".venv",
+    ".git",
+    "__pycache__",
+    "dist",
+    ".env",
+    ".env.local",
+    "input",
+}
 
 
 def _write_package(
@@ -18,22 +28,45 @@ def _write_package(
     summary: VerificationSummary,
 ) -> Path:
     selected = {feature.id for module in approved for feature in module.features}
+    mapping_file = workspace / ".agent_spec" / "IMPLEMENTATION_MAP.json"
+    try:
+        mappings = json.loads(mapping_file.read_text(encoding="utf-8"))
+        if not isinstance(mappings, dict):
+            mappings = {}
+    except (OSError, ValueError):
+        mappings = {}
     trace = [
         "# Requirement traceability",
         "",
-        "| Module | Feature | Status |",
-        "| --- | --- | --- |",
+        "| Module | Feature | Status | Source files |",
+        "| --- | --- | --- | --- |",
     ]
     for module in analyzed.modules:
         for feature in module.features:
-            status = (
-                "implemented"
-                if summary.passed and feature.id in selected
-                else (
-                    "selected, verification failed" if feature.id in selected else "user excluded"
+            candidates = mappings.get(feature.id, [])
+            sources = []
+            if isinstance(candidates, list):
+                for path in candidates:
+                    if not isinstance(path, str):
+                        continue
+                    target = (workspace / path).resolve()
+                    if target.is_relative_to(workspace.resolve()) and target.is_file():
+                        sources.append(path)
+            status = "user excluded"
+            if feature.id in selected:
+                status = (
+                    "implemented; basic verification passed"
+                    if summary.passed and sources
+                    else (
+                        "selected; verification failed"
+                        if not summary.passed
+                        else "selected; source not confirmed"
+                    )
                 )
-            )
-            trace.append(f"| {module.name} | {feature.name} | {status} |")
+            trace.append(f"| {module.name} | {feature.name} | {status} | {', '.join(sources)} |")
+    for entity in ir.entities:
+        if entity.is_stub:
+            trace.append(f"| placeholder | {entity.name} | lightweight reference | |")
     (workspace / "TRACEABILITY.md").write_text("\n".join(trace) + "\n", encoding="utf-8")
     architecture = [
         "# Architecture",

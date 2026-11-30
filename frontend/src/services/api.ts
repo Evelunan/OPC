@@ -6,8 +6,8 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     let message = `请求失败 (${response.status})`
     try {
       const body: unknown = await response.json()
-      if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
-        message = body.detail
+      if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
+        message = body.message
       }
     } catch { /* Keep the status message. */ }
     throw new Error(message)

@@ -97,7 +97,7 @@ def test_human_gates_resume_after_restart(tmp_path: Path, monkeypatch) -> None:
             entities=[],
             apis=[ApiSpec(method="GET", path="/api/health", purpose="Health")],
             routes=[RouteSpec(path="/", title="Home")],
-            build_commands=[],
+            build_commands=[CommandSpec(args=["python", "--version"])],
             start_command=CommandSpec(args=["python", "-m", "http.server", "{port}"]),
             healthcheck_path="/",
             smoke_tests=[],
