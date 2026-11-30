@@ -1,19 +1,19 @@
 # 实现计划：PRD 驱动通用软件生成 Agent 平台（V1 Demo 优先）
 
-> 配套需求文档：[requirements.md](file:///d:/code/OPC/docs/requirements.md) ｜ 详细系统设计：[system_design.md](file:///d:/code/OPC/docs/system_design.md) ｜ 开发规范：[development_standards.md](file:///d:/code/OPC/docs/development_standards.md)
+> 配套需求文档：[requirements.md](requirements.md) ｜ 详细系统设计：[system_design.md](system_design.md) ｜ 开发规范：[development_standards.md](development_standards.md)
 
 ## 目标概述
 
 构建一个领域无关的 **「PRD 文档 → 可运行软件产物」多阶段智能体（Agent）Web 平台 V1 Demo**。优先复用成熟开源技术（`LangGraph` + `langgraph-checkpoint-sqlite`、`openai` SDK + `instructor`、`markitdown`、`OpenAI Codex CLI` / `Aider`、`Ant Design` + `Monaco Editor`），以最小自研胶水代码实现“能跑通、能演示、可泛化”的闭环产品；深度强化特性留待 V2 演进。
 
-**通用性核心约束**：Agent 内部不包含任何针对具体业务（如“实训室平台”）的硬编码模板。[实训室平台.docx](file:///d:/code/OPC/实训室平台.docx) 仅作为外部验收测试输入（在 HITL Gate A 裁剪保留「基础架构与权限」与「组织与用户班级」两大核心域），同时配合第二份无关领域 PRD 验证通用性。
+**通用性核心约束**：Agent 内部不包含任何针对具体业务（如“实训室平台”）的硬编码模板。[实训室平台.docx](../sample_prds/acceptance/实训室平台.docx) 仅作为外部验收测试输入（在 HITL Gate A 裁剪保留「基础架构与权限」与「组织与用户班级」两大核心域），同时配合第二份无关领域 PRD 验证通用性。
 
 ---
 
 ## 已确认的技术底座与外部依赖
 
 1. **Agent 后端与环境管理**：Python 3.12（使用 **`uv`** 管理虚拟环境与依赖）+ `FastAPI` + `sse-starlette` + `LangGraph` + `langgraph-checkpoint-sqlite` + `openai` + `instructor` + `markitdown`。
-2. **模型代理与动态选型**：读取根目录 [.env](file:///d:/code/OPC/.env) 的 `BASE_URL` 与 `API_KEY`；后端通过 `openai` SDK `/models` 接口动态拉取可用模型列表，由用户在 Web UI 下拉选择。
+2. **模型代理与动态选型**：读取根目录 [.env](../.env) 的 `BASE_URL` 与 `API_KEY`；后端通过 `openai` SDK `/models` 接口动态拉取可用模型列表，由用户在 Web UI 下拉选择。
 3. **代码生成与自修复执行器**：通过可插拔 `CodingAgentAdapter` 子进程调用现成 Coding Agent CLI（主选 **`@openai/codex` CLI**，备选 **`aider-chat`**），在隔离目录 `generated_projects/<task_id>/` 中根据 `SPEC.md` 和 `architecture_ir.json` 完成编码与报错修复。
 4. **Web UI 前端工作台**：React 18 + TypeScript + Vite + TailwindCSS + `Ant Design`（或 `shadcn/ui`）+ `@monaco-editor/react` + `react-markdown`（`npm` 命令支持非沙箱执行）。
 
@@ -21,7 +21,7 @@
 
 ## 工程目录与模块清单（V1 Demo）
 
-当前工作区 `d:\code\OPC\` 已有 [实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)、[.env](file:///d:/code/OPC/.env) 与 `docs/` 目录。以下为后续实施时的拟建结构：
+当前工作区已有验收输入、[.env](../.env) 与 `docs/` 目录。以下为后续实施时的拟建结构：
 
 ### 1. 后端服务与 LangGraph 编排 (`d:\code\OPC\backend\`)
 
@@ -71,7 +71,7 @@
 
 ### 3. 测试输入与启动脚本 (`d:\code\OPC\`)
 
-#### [NEW] `sample_prds/it_ticket_system.md`
+#### [NEW] `sample_prds/examples/it_ticket_system.md`
 - 独立领域示例 PRD（IT 工单与资产管理系统），用于跨领域泛化对照测试。
 
 #### [NEW] `start_platform.ps1`
@@ -85,7 +85,7 @@
 2. **阶段 2（解析与 LangGraph HITL 骨架）**：集成 `markitdown` + `LangGraph` + `SqliteSaver`，跑通 `parse → analyze → Gate A → design → Gate B` 断点挂起与恢复测试。
 3. **阶段 3（Coding CLI 接入与验证闭环）**：实现 `CodingAgentAdapter`、`verifier_node` 与 `packager_node`，跑通后端自动化冒烟测试。
 4. **阶段 4（Web UI 工作台联调）**：搭建 React + AntD + Monaco 前端，接通 SSE 实时日志、模型下拉框、Gate A/B 确认面板与文件预览下载。
-5. **阶段 5（双用例验收）**：分别使用 [实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)（Gate A 裁剪 2 个核心域）与 `sample_prds/it_ticket_system.md` 完成端到端验证。
+5. **阶段 5（双用例验收）**：分别使用 [实训室平台.docx](../sample_prds/acceptance/实训室平台.docx)（Gate A 裁剪 2 个核心域）与 `sample_prds/examples/it_ticket_system.md` 完成端到端验证。
 
 ---
 
@@ -101,11 +101,11 @@
 ## 验证计划
 
 ### 离线单元测试（`pytest`）
-1. `test_parser.py`：验证 `markitdown` + `.docx` 兜底能完整解析 [实训室平台.docx](file:///d:/code/OPC/实训室平台.docx) 的 22 个模块表格。
+1. `test_parser.py`：验证 `markitdown` + `.docx` 兜底能完整解析 [实训室平台.docx](../sample_prds/acceptance/实训室平台.docx) 的 22 个模块表格。
 2. `test_stub_synthesis.py`：模拟 Gate A 仅保留「基础架构与权限」与「组织与用户班级」，验证自动合成「课程」「实验」轻量占位实体。
 3. `test_langgraph_hitl.py`：Mock LLM 模式下测试 `LangGraph` 在 Gate A/B `interrupt()` 后重启服务仍能通过 `SqliteSaver` 恢复完成。
 4. 前端构建验证：`tsc --noEmit && npm run build`。
 
 ### 端到端验收测试（真实代理 + 真实生成工程）
-1. **用例 1（[实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)）**：Web UI 选定模型 → 上传 PRD → Gate A 仅勾选「基础架构与权限」与「组织与用户班级」→ Gate B 确认推荐技术栈 → Codex CLI 生成代码并通过 `verify_smoke` → 启动生成工程，实测三角色登录、弱口令拦截、5 级组织树、批量导入/重置密码及班级管理。
-2. **用例 2（`sample_prds/it_ticket_system.md`）**：不改 Agent 代码直接运行，验证跨领域模型推导、技术栈选择与可运行产物输出。
+1. **用例 1（[实训室平台.docx](../sample_prds/acceptance/实训室平台.docx)）**：Web UI 选定模型 → 上传 PRD → Gate A 仅勾选「基础架构与权限」与「组织与用户班级」→ Gate B 确认推荐技术栈 → Codex CLI 生成代码并通过 `verify_smoke` → 启动生成工程，实测三角色登录、弱口令拦截、5 级组织树、批量导入/重置密码及班级管理。
+2. **用例 2（`sample_prds/examples/it_ticket_system.md`）**：不改 Agent 代码直接运行，验证跨领域模型推导、技术栈选择与可运行产物输出。

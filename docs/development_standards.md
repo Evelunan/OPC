@@ -1,6 +1,6 @@
 # PRD 驱动通用软件生成 Agent 平台 — 开发规范说明书
 
-> 配套文档：[requirements.md](file:///d:/code/OPC/docs/requirements.md) ｜ [system_design.md](file:///d:/code/OPC/docs/system_design.md) ｜ [implementation_plan.md](file:///d:/code/OPC/docs/implementation_plan.md)
+> 配套文档：[requirements.md](requirements.md) ｜ [system_design.md](system_design.md) ｜ [implementation_plan.md](implementation_plan.md)
 
 本规范适用于「PRD 驱动通用软件生成 Agent 平台（V1 Demo 及后续迭代）」的全部研发工作，旨在保证代码质量、运行安全、前后端契约一致性以及 **Agent 的领域通用性**。
 
@@ -11,8 +11,8 @@
 ### 1.1 标准目录边界
 ```text
 OPC/
-├── docs/                      # 需求、系统设计、实现计划与开发规范（仅文档）
-├── sample_prds/               # 泛化测试用的公开示例 PRD（不含敏感数据）
+├── docs/                      # 权威基线及按 README 分类的项目文档
+├── sample_prds/               # acceptance/ 外部验收输入；examples/ 泛化示例
 ├── backend/                   # FastAPI + LangGraph 后端工程（uv 管理）
 │   ├── app/
 │   │   ├── agent/prompts/     # 独立管理的 Prompt 模板文件（禁止散落硬编码）
@@ -151,4 +151,4 @@ OPC/
 - [ ] **前端类型与打包**：在 `frontend/` 执行 `npx tsc --noEmit` 与 `npm run build` 零错误通过；
 - [ ] **安全核查**：确认 `.env` 未入库，接口响应与日志中无完整 `API_KEY` 泄露；
 - [ ] **通用性核查**：检索 `backend/` 与 `frontend/` 源码及 Prompt，确认无任何针对测试 PRD 的硬编码分支或业务词汇；
-- [ ] **双用例回归**：至少使用 [实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)（裁剪 2 个域）与 `sample_prds/it_ticket_system.md` 完成冒烟或全流程验证。
+- [ ] **双用例回归**：至少使用 [实训室平台.docx](../sample_prds/acceptance/实训室平台.docx)（裁剪 2 个域）与 `sample_prds/examples/it_ticket_system.md` 完成冒烟或全流程验证。

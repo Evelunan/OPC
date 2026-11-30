@@ -12,7 +12,9 @@
 - [`docs/system_design.md`](docs/system_design.md)：系统架构与接口设计
 - [`docs/implementation_plan.md`](docs/implementation_plan.md)：V1 实施顺序
 - [`docs/development_standards.md`](docs/development_standards.md)：开发与安全规范
-- `实训室平台.docx`：外部验收测试输入，仅作为 PRD 上传测试材料
+- [`docs/README.md`](docs/README.md)：文档目录与归档规则
+- [`sample_prds/README.md`](sample_prds/README.md)：测试 PRD 分类
+- [`sample_prds/acceptance/实训室平台.docx`](sample_prds/acceptance/实训室平台.docx)：外部验收测试输入，仅作为 PRD 上传测试材料
 
 ## 本地配置
 

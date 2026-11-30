@@ -2,7 +2,7 @@
 
 ## 1. 引言与设计原则
 
-本文档为 [requirements.md](file:///d:/code/OPC/docs/requirements.md) 的配套技术设计说明书，定义 **「PRD → 可运行软件产物」通用 Agent 平台** 的系统架构、成熟技术复用选型、核心状态机、接口契约以及 **V1 Demo（先能用）与 V2（后续深度优化）** 的边界划分。
+本文档为 [requirements.md](requirements.md) 的配套技术设计说明书，定义 **「PRD → 可运行软件产物」通用 Agent 平台** 的系统架构、成熟技术复用选型、核心状态机、接口契约以及 **V1 Demo（先能用）与 V2（后续深度优化）** 的边界划分。
 
 ### 1.1 核心选型策略：最大化复用成熟基础设施
 本平台不重复造轮子，各核心层均优先采用社区成熟组件，将自研工作聚焦在 **PRD 结构化分析、跨模块占位推导、动态技术栈决策及 Web UI 交互编排**：
@@ -20,7 +20,7 @@
 ### 1.2 运行环境与模型配置约定
 * **Python 环境**：统一采用 `uv` 管理 Python 3.12 虚拟环境与依赖。
 * **大模型代理配置**：
-  * 自动读取根目录 [.env](file:///d:/code/OPC/.env) 中的 `BASE_URL` 与 `API_KEY`（敏感凭证仅驻留服务端，前端只展示掩码状态）。
+  * 自动读取根目录 [.env](../.env) 中的 `BASE_URL` 与 `API_KEY`（敏感凭证仅驻留服务端，前端只展示掩码状态）。
   * 通过 `AsyncOpenAI(base_url=..., api_key=...).models.list()` 动态拉取可用模型列表，由用户在 Web UI 下拉选择。
 
 ---
@@ -126,12 +126,12 @@ class PipelineState(TypedDict):
 ## 4. 核心模块详细设计
 
 ### 4.1 LLM 网关与动态模型选择（`app/llm/client.py`）
-* **基础配置**：启动加载 [.env](file:///d:/code/OPC/.env) 的 `BASE_URL` 与 `API_KEY`。对 `BASE_URL` 做路径规范化（若无 `/v1` 后缀，自动兼容探测 `/v1` 与根路径）。
+* **基础配置**：启动加载 [.env](../.env) 的 `BASE_URL` 与 `API_KEY`。对 `BASE_URL` 做路径规范化（若无 `/v1` 后缀，自动兼容探测 `/v1` 与根路径）。
 * **动态模型查询**：调用 `AsyncOpenAI(...).models.list()` 获取可用模型 ID 列表并返回前端。用户选中的 `model_id` 保存在当前任务中，同时透传给下游 Coding Agent CLI。
 * **结构化输出**：使用 `instructor.from_openai(client)`（或 `client.beta.chat.completions.parse`），直接将 `AnalyzedPRD`、`TechStackOptions`、`ArchitectureIR` 等 Pydantic 模型交给库完成 Schema 约束与自动校验重试。
 
 ### 4.2 通用文档解析与需求分析（`app/agent/parser.py` & `analyzer.py`）
-1. **文档转 Markdown**：优先使用 `markitdown` 将 `.docx` / `.pdf` / `.md` / `.txt` 转换为保留标题和表格的 Markdown 文本。针对 `.docx` 中可能存在超宽/合并单元格的招标表格（如 [实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)），补充 `python-docx` 单元格抽取校验，确保无正文丢失。
+1. **文档转 Markdown**：优先使用 `markitdown` 将 `.docx` / `.pdf` / `.md` / `.txt` 转换为保留标题和表格的 Markdown 文本。针对 `.docx` 中可能存在超宽/合并单元格的招标表格（如 [实训室平台.docx](../sample_prds/acceptance/实训室平台.docx)），补充 `python-docx` 单元格抽取校验，确保无正文丢失。
 2. **分块抽取与去重归并**：
    * 若 Markdown 过长，按章节块分段调用 `Analyzer` 提取角色、模块、功能点（保留原条款中的字段要求、`★`/`▲` 重点标记、数量约束如“最多 5 级”、外部硬件/第三方集成标志 `external_mock`）及引用的实体名 `referenced_entities`。
    * 全局归并阶段合并语义重叠模块（如合并“用户管理”与“学员管理”），并记录 `merged_from`。
@@ -226,5 +226,5 @@ class CodingAgentAdapter(Protocol):
 
 1. **零领域硬编码约束**：`parser`、`analyzer`、`architect`、`CodingAgentAdapter` 的所有提示词与代码逻辑**严禁出现**“实训室”“班级”“学员”“组织树”“弱口令”等具体业务词，确保任意领域 PRD 输入均等对待。
 2. **双用例验收**：
-   * **主验收用例（[实训室平台.docx](file:///d:/code/OPC/实训室平台.docx)）**：上传后在 Gate A 裁剪保留「基础架构与权限（一、三、四）」与「组织与用户班级（二、六、七）」，确认系统自动补全班级关联的轻量课程/实验占位；经过 Gate B 与 Codex CLI 生成验证后，启动生成系统实测 RBAC 三角色登录、弱口令校验、最多 5 级组织树、学员批量导入/改密与班级管理闭环。
+   * **主验收用例（[实训室平台.docx](../sample_prds/acceptance/实训室平台.docx)）**：上传后在 Gate A 裁剪保留「基础架构与权限（一、三、四）」与「组织与用户班级（二、六、七）」，确认系统自动补全班级关联的轻量课程/实验占位；经过 Gate B 与 Codex CLI 生成验证后，启动生成系统实测 RBAC 三角色登录、弱口令校验、最多 5 级组织树、学员批量导入/改密与班级管理闭环。
    * **泛化对照用例（第二份独立 PRD，如 IT 工单系统）**：不修改 Agent 代码直接跑通，验证不同领域模型推导、技术栈决策与可运行交付。
