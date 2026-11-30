@@ -1,33 +1,39 @@
-"""FastAPI entry point."""
+"""FastAPI entry point and persistent pipeline lifespan."""
 
-from fastapi import FastAPI, HTTPException
-from openai import APIError
+import asyncio
+from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
-from app.core.config import Settings
-from app.llm.gateway import LLMGateway
+from fastapi import FastAPI
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
-app = FastAPI(title="PRD Agent Platform", version="0.1.0")
-gateway = LLMGateway(Settings.load())
+from app.agent.graph import Pipeline
+from app.api.routes import router
+from app.core.config import DATA_DIR, Settings
+from app.core.store import TaskStore
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = Settings.load()
+    store = TaskStore(DATA_DIR / "app.db", secret=settings.api_key)
+    await store.init()
+    async with AsyncSqliteSaver.from_conn_string(str(DATA_DIR / "checkpoints.db")) as saver:
+        pipeline = Pipeline(settings, store, saver)
+        app.state.runtime = SimpleNamespace(
+            settings=settings, store=store, pipeline=pipeline, graph=pipeline.build(), running=set()
+        )
+        yield
+        tasks = list(app.state.runtime.running)
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+app = FastAPI(title="PRD Agent Platform", version="0.1.0", lifespan=lifespan)
+app.include_router(router)
 
 
 @app.get("/api/health")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-@app.get("/api/llm/status")
-async def llm_status() -> dict[str, str | bool | None]:
-    settings = gateway.settings
-    return {
-        "configured": settings.configured,
-        "base_url": settings.base_url or None,
-        "api_key_masked": settings.masked_key,
-    }
-
-
-@app.get("/api/llm/models")
-async def llm_models(refresh: bool = False) -> dict[str, list[str]]:
-    try:
-        return {"models": await gateway.list_models(refresh=refresh)}
-    except (ValueError, APIError, ConnectionError) as exc:
-        raise HTTPException(status_code=502, detail="Model proxy unavailable") from exc
