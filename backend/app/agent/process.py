@@ -68,6 +68,7 @@ async def run_command(
     env: dict[str, str] | None = None,
     stdin: str | None = None,
     on_log: Callable[[str], Awaitable[None]] | None = None,
+    max_output_chars: int = 20000,
 ) -> tuple[int, str]:
     target = safe_project_file(workspace, cwd)
     if not target.is_dir():
@@ -80,6 +81,7 @@ async def run_command(
         stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
+        limit=2_000_000,
         **({"start_new_session": True} if os.name != "nt" else {}),
     )
     output: list[str] = []
@@ -101,4 +103,4 @@ async def run_command(
     except (TimeoutError, asyncio.CancelledError):
         await stop_process_tree(process)
         raise
-    return process.returncode or 0, "\n".join(output)[-20000:]
+    return process.returncode or 0, "\n".join(output)[-max_output_chars:]

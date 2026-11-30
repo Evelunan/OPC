@@ -72,6 +72,10 @@ async def verify_project(workspace: Path, ir: ArchitectureIR) -> VerificationSum
             return VerificationSummary(passed=False, steps=steps)
     port = free_port()
     args = [arg.replace("{port}", str(port)) for arg in ir.start_command.args]
+    if "--port" in args:
+        index = args.index("--port")
+        if index + 1 < len(args):
+            args[index + 1] = str(port)
     target = safe_project_file(workspace, ir.start_command.cwd)
     process: asyncio.subprocess.Process | None = None
     try:
