@@ -1,5 +1,6 @@
 """LangGraph pipeline with two resumable human checkpoints."""
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -26,7 +27,7 @@ from app.agent.parser import parse_prd
 from app.agent.scope import apply_scope
 from app.agent.state import PipelineState
 from app.agent.verifier import verify_project
-from app.core.config import Settings
+from app.core.config import Settings, safe_project_file
 from app.core.store import TaskStore
 from app.llm.gateway import LLMGateway
 
@@ -196,7 +197,42 @@ class Pipeline:
         async def on_log(line: str) -> None:
             await self.event(state, "log", "heal_code", line)
 
-        prompt_text = prompt("heal.md", failure=state.get("last_error_log", "Unknown failure"))
+        workspace = Path(state["workspace_dir"])
+
+        def read_sources() -> str:
+            parts: list[str] = []
+            total = 0
+            allowed = {
+                ".py", ".js", ".ts", ".tsx", ".json", ".md",
+                ".html", ".css", ".ps1", ".toml", ".txt",
+            }
+            excluded = {"input", "node_modules", "data", "uploads", "dist", "__pycache__"}
+            for file in workspace.rglob("*"):
+                if not file.is_file() or file.suffix.lower() not in allowed:
+                    continue
+                relative = file.relative_to(workspace)
+                try:
+                    if safe_project_file(workspace, relative.as_posix()) != file.resolve():
+                        continue
+                except ValueError:
+                    continue
+                if set(relative.parts).intersection(excluded) or file.name == ".env":
+                    continue
+                if file.stat().st_size > 50_000:
+                    continue
+                content = file.read_text(encoding="utf-8", errors="replace")
+                if total + len(content) > 120_000:
+                    break
+                parts.append(f"### {relative.as_posix()}\n{content}")
+                total += len(content)
+            return "\n\n".join(parts)
+
+        source_context = await asyncio.to_thread(read_sources)
+        prompt_text = (
+            prompt("heal.md", failure=state.get("last_error_log", "Unknown failure"))
+            + "\n\nCurrent project source files:\n"
+            + source_context
+        )
         await self.adapter.run_task(
             Path(state["workspace_dir"]), prompt_text, state["selected_model"], on_log
         )

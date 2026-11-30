@@ -74,10 +74,11 @@ class CodexCliAdapter:
         bundle_prompt = (
             prompt
             + "\n\nThe execution runtime is read-only. Do not call tools or edit files. "
-            "Return your complete generated project as one JSON object only, with this shape: "
+            "Return the generated or repaired files as one JSON object only, with this shape: "
             '{"files":[{"path":"relative/path","content":"utf-8 text"}]}. '
-            "Include every required source, configuration, README, start script, and "
-            "implementation map file. Do not use markdown fences or omit files."
+            "For new projects, include every required source, configuration, README, start script, "
+            "and implementation map file. For repairs, include only changed files. "
+            "Do not use markdown fences or omit files."
         )
         readonly_args = [
             executable,
