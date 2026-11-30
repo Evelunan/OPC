@@ -6,6 +6,8 @@
 
 V1 工作台包含 PRD 上传、动态模型选择、需求范围与架构两次人工确认、Coding Agent CLI 调用、基础验证和源码打包。实施背景见 [`docs/implementation_plan.md`](docs/implementation_plan.md)。
 
+**验收状态**：两份真实 PRD 均已运行至 Gate B。当前环境拒绝 Coding Agent CLI 写入生成目录，完整代码生成与目标工程验收尚未通过。详见 [`docs/verification/v1-2026-11-30.md`](docs/verification/v1-2026-11-30.md)。
+
 ## 本地启动
 
 1. 安装 `uv`（Python 3.12）、Node.js/npm 与 Codex CLI。
