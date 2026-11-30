@@ -1,0 +1,25 @@
+# Local credentials
+.env
+*.env.local
+
+# Python and backend runtime files
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+backend/data/*.db
+backend/data/*.db-*
+*.db
+*.db-*
+
+# Generated applications and frontend build output
+generated_projects/
+frontend/node_modules/
+frontend/dist/
+
+# Local editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
