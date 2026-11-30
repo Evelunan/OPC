@@ -1,0 +1,57 @@
+import type { ArchitectureIR, ProjectFile, Task, TaskEvent } from '../types/api'
+
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, options)
+  if (!response.ok) {
+    let message = `请求失败 (${response.status})`
+    try {
+      const body: unknown = await response.json()
+      if (typeof body === 'object' && body !== null && 'detail' in body && typeof body.detail === 'string') {
+        message = body.detail
+      }
+    } catch { /* Keep the status message. */ }
+    throw new Error(message)
+  }
+  return response.json() as Promise<T>
+}
+
+export const api = {
+  models: (refresh = false) => request<{models: string[]}>(`/api/llm/models?refresh=${refresh}`),
+  llmStatus: () => request<{configured: boolean; base_url: string | null; api_key_masked: string | null}>('/api/llm/status'),
+  tasks: () => request<Task[]>('/api/tasks'),
+  task: (id: string) => request<Task>(`/api/tasks/${encodeURIComponent(id)}`),
+  async create(selected_model: string, file: File | null, text: string): Promise<{task_id: string}> {
+    const form = new FormData()
+    form.append('selected_model', selected_model)
+    if (file) form.append('file', file)
+    else form.append('text', text)
+    return request('/api/tasks', { method: 'POST', body: form })
+  },
+  approveScope: (id: string, selected_feature_ids: string[], notes: string) => request<{status: string}>(
+    `/api/tasks/${encodeURIComponent(id)}/approve-scope`,
+    { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({selected_feature_ids, notes}) },
+  ),
+  approveArchitecture: (id: string, architecture_ir: ArchitectureIR) => request<{status: string}>(
+    `/api/tasks/${encodeURIComponent(id)}/approve-architecture`,
+    { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({architecture_ir}) },
+  ),
+  files: (id: string) => request<{files: ProjectFile[]}>(`/api/tasks/${encodeURIComponent(id)}/files`),
+  file: (id: string, path: string) => request<{content: string; truncated: boolean}>(
+    `/api/tasks/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`,
+  ),
+  downloadUrl: (id: string) => `/api/tasks/${encodeURIComponent(id)}/download`,
+}
+
+export function subscribeEvents(id: string, onEvent: (event: TaskEvent) => void): () => void {
+  let last = 0
+  const source = new EventSource(`/api/tasks/${encodeURIComponent(id)}/events`)
+  for (const name of ['stage_changed', 'log', 'gate_waiting', 'completed', 'failed']) {
+    source.addEventListener(name, (event) => {
+      const parsed = JSON.parse((event as MessageEvent<string>).data) as TaskEvent
+      if (parsed.id <= last) return
+      last = parsed.id
+      onEvent(parsed)
+    })
+  }
+  return () => source.close()
+}

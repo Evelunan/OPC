@@ -17,6 +17,7 @@ backend/data/*.db-*
 generated_projects/
 frontend/node_modules/
 frontend/dist/
+backend/cli/node_modules/
 
 # Local editor and operating system files
 .idea/
