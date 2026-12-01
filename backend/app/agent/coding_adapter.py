@@ -19,6 +19,7 @@ class CodexCliAdapter:
         prompt: str,
         model: str,
         on_log: Callable[[str], Awaitable[None]],
+        allow_bundle_fallback: bool = True,
     ) -> tuple[int, str]:
         env = os.environ.copy()
         env["OPENAI_API_KEY"] = self.settings.api_key
@@ -64,7 +65,7 @@ class CodexCliAdapter:
             stdin=prompt,
             on_log=on_log,
         )
-        if not self._write_blocked(output):
+        if not allow_bundle_fallback or not self._write_blocked(output):
             return code, output
 
         # Some hosted Codex runtimes force a read-only sandbox even when the

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowUp, FileText, Folder } from 'lucide-react'
+import { ArrowUp, FileText, Folder, RefreshCw } from 'lucide-react'
+import Editor from '@monaco-editor/react'
 import { api } from './services/api'
 import type { LocalProject, WorkspaceEntry } from './types/api'
 
@@ -10,6 +11,7 @@ export default function WorkspaceFiles({project}: {project: LocalProject}) {
   const [selectedFile, setSelectedFile] = useState('')
   const [listing, setListing] = useState<LoadResult<WorkspaceEntry[]> | null>(null)
   const [preview, setPreview] = useState<LoadResult<string> | null>(null)
+  const [revision, setRevision] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -18,7 +20,7 @@ export default function WorkspaceFiles({project}: {project: LocalProject}) {
       (error: Error) => { if (current) setListing({error: error.message}) },
     )
     return () => { current = false }
-  }, [project.id, directory])
+  }, [project.id, directory, revision])
 
   useEffect(() => {
     if (!selectedFile) return
@@ -28,7 +30,7 @@ export default function WorkspaceFiles({project}: {project: LocalProject}) {
       (error: Error) => { if (current) setPreview({error: error.message}) },
     )
     return () => { current = false }
-  }, [project.id, selectedFile])
+  }, [project.id, selectedFile, revision])
 
   function openDirectory(path: string) {
     if (path === directory) return
@@ -48,7 +50,8 @@ export default function WorkspaceFiles({project}: {project: LocalProject}) {
   }
 
   return <div className="file-browser">
-    <div className="workspace-path">{[project.root_path, directory.replaceAll('/', '\\')].filter(Boolean).join('\\')}</div>
+    <div className="workspace-heading"><span>当前目录</span><button aria-label="刷新项目文件" title="刷新项目文件" onClick={() => { setListing(null); setRevision((value) => value + 1) }}><RefreshCw size={15}/></button></div>
+    <div className="workspace-path" title={project.root_path}>{[project.root_path, directory.replaceAll('/', '\\')].filter(Boolean).join('\\')}</div>
     <div className="file-list">
       {directory && <button onClick={() => openDirectory(directory.split('/').slice(0, -1).join('/'))}>
         <ArrowUp size={14}/><span>返回上一级</span>
@@ -68,7 +71,7 @@ export default function WorkspaceFiles({project}: {project: LocalProject}) {
       <div className="preview-title" title={selectedFile}>{selectedFile}</div>
       {!preview ? <p role="status">正在读取文件…</p> : 'error' in preview
         ? <p className="file-error" role="alert">{preview.error}</p>
-        : <pre className="workspace-preview">{preview.value}</pre>}
+        : <Editor height="min(42vh, 430px)" path={selectedFile} value={preview.value} theme="vs-light" options={{readOnly: true, minimap: {enabled: false}, fontSize: 12, wordWrap: 'on', scrollBeyondLastLine: false}}/>}
     </div>}
   </div>
 }

@@ -239,7 +239,7 @@ class WorkspaceStore:
         created = None
         if selection.mode == "create":
             target = selected.path / project_folder_name(name)
-            target.mkdir()
+            await asyncio.to_thread(target.mkdir)
             created = target
         try:
             if created is not None:
@@ -281,7 +281,7 @@ class WorkspaceStore:
             db.row_factory = aiosqlite.Row
             async with db.execute("SELECT * FROM projects ORDER BY created_at DESC") as cursor:
                 rows = await cursor.fetchall()
-        return [self.project(row) for row in rows]
+        return await asyncio.to_thread(lambda: [self.project(row) for row in rows])
 
     async def get(self, project_id: str) -> Project | None:
         async with aiosqlite.connect(self.database) as db:

@@ -1,4 +1,4 @@
-import type { ArchitectureIR, LocalProject, ProjectFile, Task, TaskEvent, WorkspaceEntry } from '../types/api'
+import type { ArchitectureIR, Conversation, ConversationMessage, ConversationRun, LocalProject, ProjectFile, RunEvent, Task, TaskEvent, WorkspaceEntry } from '../types/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
@@ -16,6 +16,28 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  conversations: () => request<Conversation[]>('/api/conversations'),
+  createConversation: (project_id: string | null) => request<Conversation>(
+    '/api/conversations',
+    {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({project_id})},
+  ),
+  conversationMessages: (id: string) => request<ConversationMessage[]>(
+    `/api/conversations/${encodeURIComponent(id)}/messages`,
+  ),
+  latestRun: (id: string) => request<ConversationRun | null>(
+    `/api/conversations/${encodeURIComponent(id)}/latest-run`,
+  ),
+  sendMessage: (id: string, content: string, model: string) => request<{
+    message: ConversationMessage; run: ConversationRun
+  }>(`/api/conversations/${encodeURIComponent(id)}/messages`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({content, model}),
+  }),
+  run: (id: string) => request<ConversationRun>(`/api/runs/${encodeURIComponent(id)}`),
+  runEvents: (id: string) => request<RunEvent[]>(`/api/runs/${encodeURIComponent(id)}/events/history`),
+  stopRun: (id: string) => request<ConversationRun>(
+    `/api/runs/${encodeURIComponent(id)}/stop`, {method: 'POST'},
+  ),
   projects: () => request<LocalProject[]>('/api/projects'),
   selectFolder: (mode: 'open' | 'create') => request<{selection_token: string; path: string} | null>(
     '/api/projects/select-folder',

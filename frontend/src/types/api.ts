@@ -116,3 +116,36 @@ export interface WorkspaceEntry {
   name: string
   is_directory: boolean
 }
+
+export interface Conversation {
+  id: string
+  project_id: string | null
+  title: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ConversationMessage {
+  id: string
+  conversation_id: string
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}
+
+export interface ConversationRun {
+  id: string
+  conversation_id: string
+  status: 'running' | 'completed' | 'failed' | 'stopped' | 'interrupted'
+  model: string
+  created_at: string
+  finished_at: string | null
+}
+
+export interface RunEvent {
+  id: number
+  run_id: string
+  event_type: string
+  message: string
+  created_at: string
+}
