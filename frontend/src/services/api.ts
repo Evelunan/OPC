@@ -1,4 +1,4 @@
-import type { ArchitectureIR, ProjectFile, Task, TaskEvent } from '../types/api'
+import type { ArchitectureIR, LocalProject, ProjectFile, Task, TaskEvent, WorkspaceEntry } from '../types/api'
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
@@ -9,13 +9,31 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       if (typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string') {
         message = body.message
       }
-    } catch { /* Keep the status message. */ }
+    } catch { /* 保留 HTTP 状态提示。 */ }
     throw new Error(message)
   }
   return response.json() as Promise<T>
 }
 
 export const api = {
+  projects: () => request<LocalProject[]>('/api/projects'),
+  selectFolder: (mode: 'open' | 'create') => request<{selection_token: string; path: string} | null>(
+    '/api/projects/select-folder',
+    { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode}) },
+  ),
+  bindProject: (selection_token: string, name?: string) => request<LocalProject>(
+    '/api/projects',
+    {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({selection_token, name}),
+    },
+  ),
+  projectFiles: (id: string, path: string) => request<WorkspaceEntry[]>(
+    `/api/projects/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`,
+  ),
+  projectFile: (id: string, path: string) => request<{content: string}>(
+    `/api/projects/${encodeURIComponent(id)}/files/content?path=${encodeURIComponent(path)}`,
+  ),
   models: (refresh = false) => request<{models: string[]}>(`/api/llm/models?refresh=${refresh}`),
   llmStatus: () => request<{configured: boolean; base_url: string | null; api_key_masked: string | null}>('/api/llm/status'),
   tasks: () => request<Task[]>('/api/tasks'),

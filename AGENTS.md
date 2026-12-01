@@ -28,4 +28,8 @@ PRD 是重点能力，不是唯一入口。范围与架构审阅按任务需要�
 
 ## 4. 提交与交付检查
 
-按里程碑提交 Git，不长期积压未提交改动。代码交付前后端分别通过 `uv run ruff check .`、`uv run pytest`、`npx tsc --noEmit` 和 `npm run build`。文档修改需检查链接与基线一致性；不因纯文档修改伪称代码测试已运行。详细规范见 `docs/development_standards.md`。
+- 代码注释和文档字符串使用中文。
+- 遵循开闭原则，新增能力优先复用既有接口或通过独立模块扩展，避免为新场景反复修改稳定逻辑。
+- 按里程碑提交 Git，不长期积压未提交改动。提交标题使用中文，保留 Conventional Commit 类型前缀，例如 `fix(workspace): 修复中文路径文件浏览`。
+
+代码交付前后端分别通过 `uv run ruff check .`、`uv run pytest`、`npx tsc --noEmit` 和 `npm run build`。文档修改需检查链接与基线一致性；不因纯文档修改伪称代码测试已运行。详细规范见 `docs/development_standards.md`。

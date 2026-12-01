@@ -140,3 +140,12 @@ h2, h3, p { overflow-wrap: anywhere; }
 @media (max-width: 1150px) { .app-shell { grid-template-columns: 210px minmax(0, 1fr); }.inspector { grid-column: 2; border-top: 1px solid #dde7e9; min-height: 360px; }.activity-list, .file-browser { height: 330px; }.main-content { padding: 32px; } }
 @media (max-width: 700px) { .app-shell { display: block; }.sidebar { min-height: auto; padding: 10px; }.brand { padding: 6px 8px 10px; }.sidebar-section-title, .task-list, .sidebar-footer { display: none; }.nav-create { max-width: 140px; }.topbar { height: auto; min-height: 68px; padding: 12px 18px; flex-wrap: wrap; }.model-picker { width: 100%; }.model-picker .ant-select { flex: 1; }.main-content { padding: 25px 16px 50px; }.create-panel, .review-panel { padding: 18px; }.task-heading h1 { font-size: 25px; }.stage-track { padding: 12px; }.stage { min-width: 60px; }.stage strong { display: none; }.stage:not(:last-child)::after { margin: 0 5px; }.review-head, .create-actions, .review-footer { flex-wrap: wrap; }.architecture-summary { grid-template-columns: repeat(2, 1fr); }.inspector { padding: 12px 16px; }.activity-list, .file-browser { height: 300px; } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.project-picker { display: grid; gap: 7px; padding: 8px 12px 14px; }
+.project-picker .ant-btn { justify-content: flex-start; height: 34px; font-size: 11px; }
+.project-picker small { color: #81959c; font-size: 10px; overflow-wrap: anywhere; line-height: 1.5; }
+.project-link { border: 0; background: transparent; text-align: left; color: #526e77; font-size: 11px; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.project-link:hover { color: #0e7478; background: #e9f5f4; }
+.project-link[aria-pressed='true'] { color: #0e7478; background: #e9f5f4; }
+.workspace-path { padding: 10px 4px; color: #526e77; font-size: 12px; overflow-wrap: anywhere; }
+.workspace-preview { margin: 0; padding: 8px 4px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-list p, .file-preview > p { margin: 8px 4px; font-size: 12px; }

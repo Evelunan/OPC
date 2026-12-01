@@ -103,3 +103,16 @@ export interface ProjectFile {
   path: string
   size: number
 }
+export interface LocalProject {
+  id: string
+  name: string
+  root_path: string
+  created_at: string
+  available: boolean
+}
+
+export interface WorkspaceEntry {
+  path: string
+  name: string
+  is_directory: boolean
+}

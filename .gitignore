@@ -2,6 +2,9 @@
 .env
 *.env.local
 
+# 本地项目交接记录
+/context/
+
 # Python and backend runtime files
 backend/.venv/
 __pycache__/

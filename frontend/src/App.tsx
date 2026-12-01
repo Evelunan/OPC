@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, Check, ChevronRight, Download, FileCode2, FileText, FolderOpen, Loader2, RefreshCw, UploadCloud } from 'lucide-react'
-import { Button, Checkbox, ConfigProvider, Input, Select, Tabs, Tag, message } from 'antd'
+import { Button, Checkbox, ConfigProvider, Input, Modal, Select, Tabs, Tag, message } from 'antd'
 import Editor from '@monaco-editor/react'
 import ReactMarkdown from 'react-markdown'
+import WorkspaceFiles from './WorkspaceFiles'
 import { api, subscribeEvents } from './services/api'
-import type { ArchitectureIR, ProjectFile, Task, TaskEvent } from './types/api'
+import type { ArchitectureIR, LocalProject, ProjectFile, Task, TaskEvent } from './types/api'
 
 const { TextArea } = Input
 
@@ -36,12 +37,22 @@ function App() {
   const [selectedModel, setSelectedModel] = useState('')
   const [configured, setConfigured] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
+  const [projects, setProjects] = useState<LocalProject[]>([])
+  const [selectedProject, setSelectedProject] = useState<LocalProject | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [task, setTask] = useState<Task | null>(null)
   const [events, setEvents] = useState<TaskEvent[]>([])
   const [file, setFile] = useState<File | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [folderPickerMode, setFolderPickerMode] = useState<'open' | 'create' | null>(null)
+  const [folderSelection, setFolderSelection] = useState<{
+    selection_token: string
+    path: string
+    mode: 'open' | 'create'
+  } | null>(null)
+  const [folderName, setFolderName] = useState('')
+  const [folderError, setFolderError] = useState('')
   const [error, setError] = useState('')
   const [selectedFeatures, setSelectedFeatures] = useState<string[]>([])
   const [scopeNotes, setScopeNotes] = useState('')
@@ -54,6 +65,10 @@ function App() {
 
   const refreshTasks = useCallback(async () => {
     try { setTasks(await api.tasks()) } catch (e) { setError(e instanceof Error ? e.message : '无法加载任务') }
+  }, [])
+
+  const refreshProjects = useCallback(async () => {
+    try { setProjects(await api.projects()) } catch (e) { setError(e instanceof Error ? e.message : '无法加载项目') }
   }, [])
 
   const refreshTask = useCallback(async (id: string) => {
@@ -71,9 +86,46 @@ function App() {
 
   useEffect(() => {
     void refreshTasks()
+    void refreshProjects()
     void refreshModels()
     void api.llmStatus().then((result) => setConfigured(result.configured)).catch(() => setConfigured(false))
-  }, [refreshTasks, refreshModels])
+  }, [refreshTasks, refreshProjects, refreshModels])
+
+  async function chooseProjectFolder(mode: 'open' | 'create') {
+    setFolderPickerMode(mode); setError('')
+    try {
+      const selection = await api.selectFolder(mode)
+      if (!selection) return
+      setFolderSelection({...selection, mode})
+      setFolderName('')
+      setFolderError('')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '选择项目文件夹失败')
+    } finally {
+      setFolderPickerMode(null)
+    }
+  }
+
+  async function confirmProjectFolder() {
+    if (!folderSelection || busy) return
+    setBusy(true); setFolderError('')
+    try {
+      const name = folderSelection.mode === 'create' ? folderName.trim() : undefined
+      const project = await api.bindProject(folderSelection.selection_token, name)
+      selectProject(project)
+      setFolderSelection(null)
+      await refreshProjects()
+    } catch (e) {
+      setFolderError(e instanceof Error ? e.message : '保存项目文件夹失败')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function selectProject(project: LocalProject) {
+    setSelectedProject(project)
+    setRightTab('workspace')
+  }
 
   useEffect(() => {
     if (!activeId) { setTask(null); setEvents([]); return }
@@ -157,10 +209,41 @@ function App() {
   const current = task ? stageIndex(task.status) : 0
 
   return <ConfigProvider theme={{token: {colorPrimary: '#117c82', borderRadius: 8, fontFamily: '"Noto Sans SC", "Microsoft YaHei", sans-serif'}}}>
+    <Modal
+      open={folderSelection !== null}
+      title={folderSelection?.mode === 'create' ? '创建项目文件夹' : '确认工作目录'}
+      okText={folderSelection?.mode === 'create' ? '创建项目' : '打开项目'}
+      cancelText="取消"
+      confirmLoading={busy}
+      okButtonProps={{disabled: folderSelection?.mode === 'create' && !folderName.trim()}}
+      onOk={() => void confirmProjectFolder()}
+      onCancel={() => { if (!busy) setFolderSelection(null) }}
+    >
+      {folderSelection && <>
+        <p>{folderSelection.mode === 'create' ? '保存位置' : '所选工作目录'}</p>
+        <p style={{overflowWrap: 'anywhere'}}><code>{folderSelection.path}</code></p>
+        {folderSelection.mode === 'create' && <Input
+          aria-label="项目文件夹名称"
+          placeholder="输入项目文件夹名称"
+          value={folderName}
+          maxLength={120}
+          onChange={(event) => setFolderName(event.target.value)}
+          onPressEnter={() => { if (folderName.trim()) void confirmProjectFolder() }}
+        />}
+        {folderError && <p role="alert">{folderError}</p>}
+      </>}
+    </Modal>
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark">P</div><div><strong>PRD Agent</strong><small>软件生成工作台</small></div></div>
         <div className="sidebar-section-title">工作区</div>
+        <div className="project-picker">
+          <Button block icon={<FolderOpen size={16}/>} loading={folderPickerMode === 'open'} disabled={busy || folderPickerMode !== null} onClick={() => void chooseProjectFolder('open')}>打开已有项目文件夹</Button>
+          <Button block loading={folderPickerMode === 'create'} disabled={busy || folderPickerMode !== null} onClick={() => void chooseProjectFolder('create')}>选择位置并创建项目</Button>
+          {folderPickerMode && <small role="status">请在 Windows 文件夹选择窗口中{folderPickerMode === 'create' ? '选择保存位置' : '选择项目目录'}，或取消选择。</small>}
+          {selectedProject && <small title={selectedProject.root_path}>{selectedProject.name} · {selectedProject.root_path}</small>}
+          {projects.map((project) => <button key={project.id} className="project-link" aria-pressed={selectedProject?.id === project.id} title={project.root_path} onClick={() => selectProject(project)}>{project.available ? '📁' : '⚠'} {project.name}</button>)}
+        </div>
         <button className={`nav-create ${activeId === null ? 'active' : ''}`} onClick={() => setActiveId(null)}><UploadCloud size={17}/> 新建任务</button>
         <div className="sidebar-section-title history-title">历史任务 <span>{tasks.length}</span></div>
         <div className="task-list">{tasks.map((item) => <button key={item.id} className={`task-link ${activeId === item.id ? 'active' : ''}`} onClick={() => setActiveId(item.id)}><FileText size={17}/><span><strong>{item.title}</strong><small>{statusLabels[item.status] ?? item.status} · {new Date(item.created_at).toLocaleDateString('zh-CN')}</small></span><ChevronRight size={14}/></button>)}</div>
@@ -188,7 +271,11 @@ function App() {
         </div>
       </main>
 
-      <aside className="inspector"><Tabs activeKey={rightTab} onChange={setRightTab} items={[{key: 'activity', label: '执行记录', children: <div className="activity-list">{events.length ? events.map((event) => <div key={event.id} className="activity-item"><span className={`activity-marker ${event.event_type}`}/><div><small>{new Date(event.created_at).toLocaleTimeString('zh-CN')} · {event.stage}</small><p>{event.message}</p></div></div>) : <div className="empty-inspector"><FileCode2 size={25}/><p>任务启动后，执行记录会显示在这里。</p></div>}</div>}, {key: 'files', label: `工程文件 ${files.length ? `(${files.length})` : ''}`, children: <div className="file-browser">{files.length ? <><div className="file-list">{files.map((item) => <button key={item.path} className={selectedFile === item.path ? 'selected' : ''} onClick={() => void openFile(item.path)}><FileCode2 size={14}/><span>{item.path}</span></button>)}</div>{selectedFile && <div className="file-preview"><div className="preview-title">{selectedFile}</div>{fileError ? <p className="file-error">{fileError}</p> : selectedFile.endsWith('.md') ? <div className="markdown-preview"><ReactMarkdown>{fileContent}</ReactMarkdown></div> : <Editor height="calc(100vh - 390px)" language={fileLanguage(selectedFile)} value={fileContent} theme="vs-light" options={{readOnly: true, minimap: {enabled: false}, fontSize: 12, wordWrap: 'on'}}/>}</div>}</> : <div className="empty-inspector"><FolderOpen size={25}/><p>生成文件后可在这里浏览源码。</p></div>}</div>}]}/></aside>
+      <aside className="inspector"><Tabs activeKey={rightTab} onChange={setRightTab} items={[{key: 'activity', label: '执行记录', children: <div className="activity-list">{events.length ? events.map((event) => <div key={event.id} className="activity-item"><span className={`activity-marker ${event.event_type}`}/><div><small>{new Date(event.created_at).toLocaleTimeString('zh-CN')} · {event.stage}</small><p>{event.message}</p></div></div>) : <div className="empty-inspector"><FileCode2 size={25}/><p>任务启动后，执行记录会显示在这里。</p></div>}</div>}, {key: 'files', label: `工程文件 ${files.length ? `(${files.length})` : ''}`, children: <div className="file-browser">{files.length ? <><div className="file-list">{files.map((item) => <button key={item.path} className={selectedFile === item.path ? 'selected' : ''} onClick={() => void openFile(item.path)}><FileCode2 size={14}/><span>{item.path}</span></button>)}</div>{selectedFile && <div className="file-preview"><div className="preview-title">{selectedFile}</div>{fileError ? <p className="file-error">{fileError}</p> : selectedFile.endsWith('.md') ? <div className="markdown-preview"><ReactMarkdown>{fileContent}</ReactMarkdown></div> : <Editor height="calc(100vh - 390px)" language={fileLanguage(selectedFile)} value={fileContent} theme="vs-light" options={{readOnly: true, minimap: {enabled: false}, fontSize: 12, wordWrap: 'on'}}/>}</div>}</> : <div className="empty-inspector"><FolderOpen size={25}/><p>生成文件后可在这里浏览源码。</p></div>}</div>}, ...(selectedProject ? [{
+        key: 'workspace',
+        label: '工作区文件',
+        children: <WorkspaceFiles key={selectedProject.id} project={selectedProject}/>,
+      }] : [])]}/></aside>
     </div>
   </ConfigProvider>
 }
