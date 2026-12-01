@@ -147,6 +147,30 @@ class ConversationStore:
                 row = await cursor.fetchone()
         return Conversation(**dict(row)) if row else None
 
+    async def delete(self, conversation_id: str) -> bool:
+        async with aiosqlite.connect(self.database) as db:
+            await db.execute("BEGIN IMMEDIATE")
+            async with db.execute(
+                "SELECT 1 FROM conversations WHERE id=?", (conversation_id,)
+            ) as cursor:
+                if await cursor.fetchone() is None:
+                    return False
+            async with db.execute(
+                "SELECT 1 FROM runs WHERE conversation_id=? AND status='running' LIMIT 1",
+                (conversation_id,),
+            ) as cursor:
+                if await cursor.fetchone() is not None:
+                    raise ValueError("对话仍在运行，请先停止后重试")
+            await db.execute(
+                "DELETE FROM run_events WHERE run_id IN "
+                "(SELECT id FROM runs WHERE conversation_id=?)", (conversation_id,)
+            )
+            await db.execute("DELETE FROM runs WHERE conversation_id=?", (conversation_id,))
+            await db.execute("DELETE FROM messages WHERE conversation_id=?", (conversation_id,))
+            await db.execute("DELETE FROM conversations WHERE id=?", (conversation_id,))
+            await db.commit()
+        return True
+
     async def messages(self, conversation_id: str) -> list[Message]:
         async with aiosqlite.connect(self.database) as db:
             db.row_factory = aiosqlite.Row

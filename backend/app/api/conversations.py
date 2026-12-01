@@ -61,6 +61,27 @@ async def list_conversations(request: Request) -> list[Conversation]:
     return await service(request).list()
 
 
+@router.delete("/conversations/{conversation_id}")
+async def delete_conversation(request: Request, conversation_id: str) -> dict[str, bool]:
+    conversation = await require_conversation(request, conversation_id)
+    lock_key = conversation.project_id or conversation.id
+    locks: dict[str, asyncio.Lock] = request.app.state.conversation_locks
+    lock = locks.setdefault(lock_key, asyncio.Lock())
+    if lock.locked():
+        raise HTTPException(status_code=409, detail="该项目或对话仍在运行，请先停止后重试")
+    await lock.acquire()
+    try:
+        try:
+            deleted = await service(request).delete(conversation_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        if not deleted:
+            raise HTTPException(status_code=404, detail="对话不存在")
+    finally:
+        lock.release()
+    return {"deleted": True}
+
+
 @router.get("/conversations/{conversation_id}/messages")
 async def list_messages(request: Request, conversation_id: str) -> list[Message]:
     await require_conversation(request, conversation_id)
@@ -191,6 +212,8 @@ async def send_message(
         raise HTTPException(status_code=409, detail="该项目或对话已有运行，请等待或停止后重试")
     await lock.acquire()
     try:
+        if await service(request).get(conversation_id) is None:
+            raise HTTPException(status_code=404, detail="对话不存在")
         message = await service(request).add_message(conversation_id, "user", body.content)
         run = await service(request).create_run(conversation_id, body.model)
         task = asyncio.create_task(_run(request, conversation, run, lock))

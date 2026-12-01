@@ -1,10 +1,12 @@
 """验证项目对话的持久化、隔离和运行互斥。"""
 
 import asyncio
+import sqlite3
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -43,6 +45,29 @@ def test_conversations_persist_with_project_separation(tmp_path: Path) -> None:
         assert [item.content for item in await restored.messages(first.id)] == ["修改甲项目"]
         assert [item.content for item in await restored.messages(second.id)] == ["修改乙项目"]
         assert [item.content for item in await restored.messages(independent.id)] == ["讨论方案"]
+
+        run = await store.create_run(first.id, "test-model")
+        await store.event(run.id, "tool", "已读取工程")
+        with pytest.raises(ValueError, match="仍在运行"):
+            await store.delete(first.id)
+        assert await store.get(first.id) is not None
+        await store.finish_run(run.id, "completed", "completed", "完成")
+        assert await store.delete(first.id)
+        assert not await store.delete(first.id)
+        assert await store.get(first.id) is None
+        assert await store.messages(second.id)
+        assert await store.messages(independent.id)
+        with sqlite3.connect(database) as db:
+            assert db.execute(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id=?", (first.id,)
+            ).fetchone()[0] == 0
+            assert db.execute(
+                "SELECT COUNT(*) FROM runs WHERE conversation_id=?", (first.id,)
+            ).fetchone()[0] == 0
+            assert db.execute(
+                "SELECT COUNT(*) FROM run_events WHERE run_id=?", (run.id,)
+            ).fetchone()[0] == 0
+        assert (tmp_path / "甲").is_dir()
 
     asyncio.run(exercise())
 
@@ -105,6 +130,8 @@ def test_project_run_uses_authorized_root_and_blocks_concurrent_writes(
             json={"content": "并发修改", "model": "test-model"},
         )
         assert conflict.status_code == 409
+        assert client.delete(f"/api/conversations/{first['id']}").status_code == 409
+        assert client.delete("/api/conversations/not-found").status_code == 404
         assert calls == [root.resolve()]
         run_id = sent.json()["run"]["id"]
         assert client.post(f"/api/runs/{run_id}/stop").json()["status"] == "stopped"
@@ -126,3 +153,10 @@ def test_project_run_uses_authorized_root_and_blocks_concurrent_writes(
         ).json()
         assert first_messages[0]["content"] == "完成需求"
         assert second_messages[0]["content"] == "继续修改"
+        assert client.delete(f"/api/conversations/{first['id']}").json() == {
+            "deleted": True,
+        }
+        assert client.get(f"/api/conversations/{first['id']}/messages").status_code == 404
+        assert client.get(f"/api/runs/{run_id}").status_code == 404
+        assert client.get(f"/api/conversations/{second['id']}/messages").status_code == 200
+        assert root.is_dir()

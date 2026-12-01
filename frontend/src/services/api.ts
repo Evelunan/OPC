@@ -21,6 +21,12 @@ export const api = {
     '/api/conversations',
     {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({project_id})},
   ),
+  deleteConversation: (id: string) => request<{deleted: boolean}>(
+    `/api/conversations/${encodeURIComponent(id)}`, {method: 'DELETE'},
+  ),
+  activeRun: (id: string) => request<ConversationRun | null>(
+    `/api/conversations/${encodeURIComponent(id)}/active-run`,
+  ),
   conversationMessages: (id: string) => request<ConversationMessage[]>(
     `/api/conversations/${encodeURIComponent(id)}/messages`,
   ),

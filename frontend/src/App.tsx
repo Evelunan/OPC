@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, Bot, ChevronRight, CircleStop, FileClock, Folder, FolderOpen, FolderPlus, Loader2, MessageSquare, Plus, RefreshCw, Send, UserRound } from 'lucide-react'
+import { AlertCircle, Bot, ChevronRight, CircleStop, FileClock, Folder, FolderOpen, FolderPlus, Loader2, MessageSquare, Plus, RefreshCw, Send, Trash2, UserRound } from 'lucide-react'
 import { Button, ConfigProvider, Input, Modal, Select } from 'antd'
 import ReactMarkdown from 'react-markdown'
 import LegacyTasks from './LegacyTasks'
@@ -35,6 +35,8 @@ function App() {
   const [error, setError] = useState('')
   const [inspectorTab, setInspectorTab] = useState<'files' | 'activity'>('files')
   const [legacy, setLegacy] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const selectionRef = useRef<string | null>(null)
   const runRequestRef = useRef(0)
 
@@ -197,6 +199,34 @@ function App() {
     catch (cause) { setError(errorText(cause, '无法停止执行')) }
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return
+    setDeleting(true); setError('')
+    try {
+      const active = await api.activeRun(deleteTarget.id)
+      if (active) await api.stopRun(active.id)
+      await api.deleteConversation(deleteTarget.id)
+      setConversations((previous) => previous.filter((item) => item.id !== deleteTarget.id))
+      if (selectionRef.current === deleteTarget.id) {
+        selectionRef.current = null
+        ++runRequestRef.current
+        setConversationId(null)
+        setProjectId(deleteTarget.project_id)
+        setMessages([]); setRun(null); setEvents([]); setDraft('')
+        setInspectorTab('files')
+      }
+      setDeleteTarget(null)
+    } catch (cause) { setError(errorText(cause, '无法删除对话')); setDeleteTarget(null) }
+    finally { setDeleting(false) }
+  }
+
+  function conversationNavItem(item: Conversation, standalone = false) {
+    return <div key={item.id} className={`workbench-conversation-row ${standalone ? 'standalone' : ''}`}>
+      <button className={`workbench-conversation ${item.id === conversationId ? 'active' : ''}`} aria-current={item.id === conversationId ? 'page' : undefined} onClick={() => openConversation(item)}><MessageSquare size={15}/><span>{item.title}</span></button>
+      <button className="workbench-delete-chat" aria-label={`删除对话：${item.title}`} title="删除对话" onClick={() => setDeleteTarget(item)}><Trash2 size={15}/></button>
+    </div>
+  }
+
   if (legacy) return <LegacyTasks onBack={() => setLegacy(false)}/>
 
   return <ConfigProvider theme={{token: {colorPrimary: '#117c82', borderRadius: 9, fontFamily: '"DM Sans", "Noto Sans SC", "Microsoft YaHei", sans-serif'}}}>
@@ -222,6 +252,18 @@ function App() {
         {folderError && <p className="inline-error" role="alert">{folderError}</p>}
       </div>}
     </Modal>
+    <Modal
+      open={deleteTarget !== null}
+      title="删除对话"
+      okText="删除对话"
+      okButtonProps={{danger: true}}
+      cancelText="取消"
+      confirmLoading={deleting}
+      onOk={() => void confirmDelete()}
+      onCancel={() => { if (!deleting) setDeleteTarget(null) }}
+    >
+      <p>确定删除“{deleteTarget?.title}”吗？消息和运行记录将永久删除。若正在运行，会先停止运行。项目文件夹及其中的文件不会被删除。</p>
+    </Modal>
 
     <div className="workbench-shell">
       <aside className="workbench-sidebar">
@@ -243,11 +285,11 @@ function App() {
             </button>
             {project.id === projectId && <div className="workbench-conversations">
               <button className="workbench-add-chat" onClick={() => void newConversation(project.id)} disabled={!project.available || busy}><Plus size={15}/> 新建项目对话</button>
-              {projectConversations.map((item) => <button key={item.id} className={`workbench-conversation ${item.id === conversationId ? 'active' : ''}`} aria-current={item.id === conversationId ? 'page' : undefined} onClick={() => openConversation(item)}><MessageSquare size={15}/><span>{item.title}</span></button>)}
+              {projectConversations.map((item) => conversationNavItem(item))}
             </div>}
           </div>)}
           <div className="workbench-section-title"><span>独立对话</span><span>{independentConversations.length}</span></div>
-          {independentConversations.map((item) => <button key={item.id} className={`workbench-conversation standalone ${item.id === conversationId ? 'active' : ''}`} aria-current={item.id === conversationId ? 'page' : undefined} onClick={() => openConversation(item)}><MessageSquare size={15}/><span>{item.title}</span></button>)}
+          {independentConversations.map((item) => conversationNavItem(item, true))}
         </nav>
         <div className="workbench-sidebar-footer"><span className={`connection-dot ${configured ? 'on' : ''}`}/>{configured ? '模型代理已连接' : '模型代理未配置'}<button onClick={() => setLegacy(true)}>历史 PRD 任务 <ChevronRight size={14}/></button></div>
       </aside>
@@ -267,7 +309,7 @@ function App() {
             {running && <div className="running-indicator" role="status"><Loader2 size={16} className="spin"/> Agent 正在处理…</div>}
           </div>
           <div className="composer"><TextArea value={draft} onChange={(event) => setDraft(event.target.value)} autoSize={{minRows: 2, maxRows: 7}} placeholder={selectedProject ? '描述要在当前项目中完成的工作…' : '输入需求或问题…'} disabled={running || Boolean(selectedProject && !selectedProject.available)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage() } }}/><div className="composer-footer"><span>Enter 发送 · Shift + Enter 换行</span>{running ? <Button icon={<CircleStop size={16}/>} onClick={() => void stopRun()}>停止</Button> : <Button type="primary" icon={<Send size={16}/>} loading={busy} disabled={!draft.trim() || !model} onClick={() => void sendMessage()}>发送</Button>}</div></div>
-        </div> : selectedProject ? <div className="workbench-home"><p className="section-kicker">当前项目</p><h1>{selectedProject.name}</h1><p className="home-description">项目对话共享此文件夹的当前工程。每个对话保留自己的消息和运行记录。</p><div className="home-path"><Folder size={18}/><code>{selectedProject.root_path}</code></div>{!selectedProject.available && <p className="inline-error">项目文件夹已移动或无法访问，请重新选择目录。</p>}<div className="home-actions"><Button type="primary" size="large" icon={<Plus size={18}/>} disabled={!selectedProject.available} onClick={() => void newConversation(selectedProject.id)}>新建项目对话</Button><span>可在右侧浏览当前文件</span></div>{projectConversations.length > 0 && <div className="home-recent"><h2>项目对话</h2>{projectConversations.map((item) => <button key={item.id} onClick={() => openConversation(item)}><MessageSquare size={17}/><span>{item.title}</span><ChevronRight size={16}/></button>)}</div>}</div> : <div className="workbench-home"><p className="section-kicker">对话式软件开发</p><h1>从想法开始，<br/>在项目中持续开发。</h1><p className="home-description">先发起独立对话，或打开一个已有文件夹。项目对话会在你选择的目录中读取、修改并验证工程。</p><div className="start-options"><button onClick={() => void newConversation(null)}><MessageSquare size={23}/><strong>新建独立对话</strong><span>讨论想法、需求或技术方案</span><ChevronRight size={17}/></button><button onClick={() => void chooseFolder('open')}><FolderOpen size={23}/><strong>打开已有项目</strong><span>选择本机文件夹，继续开发</span><ChevronRight size={17}/></button><button onClick={() => void chooseFolder('create')}><FolderPlus size={23}/><strong>创建项目</strong><span>选择保存位置并创建文件夹</span><ChevronRight size={17}/></button></div></div>}
+        </div> : selectedProject ? <div className="workbench-home"><p className="section-kicker">当前项目</p><h1>{selectedProject.name}</h1><p className="home-description">项目对话共享此文件夹的当前工程。每个对话保留自己的消息和运行记录。</p><div className="home-path"><Folder size={18}/><code>{selectedProject.root_path}</code></div>{!selectedProject.available && <p className="inline-error">项目文件夹已移动或无法访问，请重新选择目录。</p>}<div className="home-actions"><Button type="primary" size="large" icon={<Plus size={18}/>} disabled={!selectedProject.available} onClick={() => void newConversation(selectedProject.id)}>新建项目对话</Button><span>可在右侧浏览当前文件</span></div>{projectConversations.length > 0 && <div className="home-recent"><h2>项目对话</h2>{projectConversations.map((item) => <div className="home-recent-row" key={item.id}><button onClick={() => openConversation(item)}><MessageSquare size={17}/><span>{item.title}</span><ChevronRight size={16}/></button><button className="home-delete-chat" aria-label={`删除对话：${item.title}`} title="删除对话" onClick={() => setDeleteTarget(item)}><Trash2 size={16}/></button></div>)}</div>}</div> : <div className="workbench-home"><p className="section-kicker">对话式软件开发</p><h1>从想法开始，<br/>在项目中持续开发。</h1><p className="home-description">先发起独立对话，或打开一个已有文件夹。项目对话会在你选择的目录中读取、修改并验证工程。</p><div className="start-options"><button onClick={() => void newConversation(null)}><MessageSquare size={23}/><strong>新建独立对话</strong><span>讨论想法、需求或技术方案</span><ChevronRight size={17}/></button><button onClick={() => void chooseFolder('open')}><FolderOpen size={23}/><strong>打开已有项目</strong><span>选择本机文件夹，继续开发</span><ChevronRight size={17}/></button><button onClick={() => void chooseFolder('create')}><FolderPlus size={23}/><strong>创建项目</strong><span>选择保存位置并创建文件夹</span><ChevronRight size={17}/></button></div></div>}
       </main>
 
       <aside className="workbench-inspector"><div className="inspector-tabs"><button className={inspectorTab === 'files' ? 'active' : ''} onClick={() => setInspectorTab('files')}>项目文件</button><button className={inspectorTab === 'activity' ? 'active' : ''} onClick={() => setInspectorTab('activity')}>运行记录</button></div>{inspectorTab === 'files' ? selectedProject ? <WorkspaceFiles key={selectedProject.id} project={selectedProject}/> : <div className="inspector-empty"><Folder size={26}/><p>选择项目后可浏览其文件。</p></div> : <div className="run-events">{run && <div className="run-summary"><FileClock size={17}/><span>{run.status === 'running' ? '正在运行' : run.status === 'completed' ? '已完成' : run.status === 'stopped' ? '已停止' : run.status === 'interrupted' ? '已中断' : '运行失败'}</span><small>{run.model}</small></div>}{events.length ? events.map((item) => <div className={`run-event ${item.event_type}`} key={item.id}><span className="run-event-dot"/><div><small>{new Date(item.created_at).toLocaleTimeString('zh-CN')} · {item.event_type === 'tool' ? '工具' : item.event_type === 'agent' ? 'Agent' : '状态'}</small><p>{item.message}</p></div></div>) : <div className="inspector-empty"><FileClock size={26}/><p>发送消息后，执行记录会显示在这里。</p></div>}</div>}</aside>

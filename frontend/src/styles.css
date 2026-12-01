@@ -179,6 +179,17 @@ h2, h3, p { overflow-wrap: anywhere; }
 .workbench-add-chat { color: #87d2c3; font-size: 10px; }
 .workbench-conversation { min-height: 33px; padding: 7px 9px; font-size: 11px; }
 .workbench-conversation span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workbench-conversation-row { display: flex; align-items: center; min-width: 0; border-radius: 8px; }
+.workbench-conversation-row .workbench-conversation { flex: 1; min-width: 0; width: auto; }
+.workbench-delete-chat { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-right: 3px; border: 0; border-radius: 7px; background: transparent; color: #91adb2; cursor: pointer; }
+.workbench-delete-chat:hover, .workbench-delete-chat:focus-visible { background: #4b3038; color: #ffd2cd; }
+.workbench-conversation:focus-visible, .workbench-delete-chat:focus-visible { outline: 2px solid var(--wb-accent); outline-offset: 1px; }
+.home-recent-row { display: flex; align-items: center; border-top: 1px solid #e0e9ea; }
+.home-recent .home-recent-row > button { border-top: 0; }
+.home-recent .home-recent-row > button:first-child { flex: 1; min-width: 0; }
+.home-recent .home-recent-row > button:first-child span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-recent .home-recent-row > .home-delete-chat { flex: none; justify-content: center; width: 38px; color: #789096; }
+.home-recent .home-recent-row > .home-delete-chat:hover, .home-recent .home-recent-row > .home-delete-chat:focus-visible { color: #a43f3f; background: #fff0ef; }
 .workbench-sidebar-footer { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 8px; margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--wb-border); color: var(--wb-muted); font-size: 10px; }
 .workbench-sidebar-footer button { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; border: 0; background: transparent; color: #88b5b7; padding: 7px 0 0; font-size: 10px; text-align: left; }
 .connection-dot { width: 7px; height: 7px; border-radius: 50%; background: #c87b73; }.connection-dot.on { background: #63d9bb; }
